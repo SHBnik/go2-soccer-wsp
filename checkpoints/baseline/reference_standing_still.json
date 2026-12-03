@@ -1,0 +1,18 @@
+{
+  "task": "Go2-Soccer-Goal-v0",
+  "policy": "zero",
+  "seed": 0,
+  "episodes": 1000,
+  "goal_rate": 0.0,
+  "counts": {
+    "goal_scored": 0,
+    "ball_out": 0,
+    "robot_fell": 0,
+    "robot_out": 0,
+    "time_out": 1000
+  },
+  "unfinished": 0,
+  "mean_time_to_goal_s": null,
+  "mean_episode_time_s": 20.000001907348633,
+  "overrides": []
+}

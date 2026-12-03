@@ -1,0 +1,18 @@
+{
+  "task": "Go2-Soccer-Goal-v0",
+  "policy": "checkpoints/baseline/policy.pt",
+  "seed": 0,
+  "episodes": 1000,
+  "goal_rate": 0.998,
+  "counts": {
+    "goal_scored": 998,
+    "ball_out": 0,
+    "robot_fell": 1,
+    "robot_out": 0,
+    "time_out": 1
+  },
+  "unfinished": 0,
+  "mean_time_to_goal_s": 4.231663703918457,
+  "mean_episode_time_s": 4.244800090789795,
+  "overrides": []
+}

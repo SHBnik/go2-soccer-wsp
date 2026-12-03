@@ -1,0 +1,42 @@
+{
+  "task": "Go2-Soccer-Kick-v0",
+  "policy": "kick_game_iter1400.pt",
+  "seed": 0,
+  "episodes": 1000,
+  "goal_rate": 0.301,
+  "counts": {
+    "goal_scored": 301,
+    "own_goal": 0,
+    "ball_out": 291,
+    "kick_short": 188,
+    "illegal_touch": 15,
+    "kick_missed": 9,
+    "line_crossed": 0,
+    "robot_fell": 24,
+    "robot_out": 3,
+    "time_out": 169
+  },
+  "unfinished": 0,
+  "mean_time_to_goal_s": 7.1940202713012695,
+  "mean_episode_time_s": 9.458200454711914,
+  "overrides": [],
+  "kick": {
+    "episodes_with_kick": 796,
+    "kicks_that_hit": 787,
+    "kick_success_rate": 0.9886934673366834,
+    "episodes_with_ball_touched": 802,
+    "right_leg_first_touch_rate": 0.9875311720698254,
+    "first_touch_by_part": {
+      "FL_upper": 1,
+      "FL_lower": 3,
+      "FR_upper": 0,
+      "FR_lower": 792,
+      "RL_upper": 1,
+      "RL_lower": 1,
+      "RR_upper": 2,
+      "RR_lower": 2,
+      "trunk": 0
+    },
+    "goals_per_kick": 0.37814070351758794
+  }
+}

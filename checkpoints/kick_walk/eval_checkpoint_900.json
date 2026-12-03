@@ -1,0 +1,22 @@
+{
+  "task": "Go2-Kick-Walk-Play-v0",
+  "policy": "kick_walk_iter900.pt",
+  "inputs": 52,
+  "seed": 0,
+  "environments": 1000,
+  "seconds_each": 20.0,
+  "kicks": 4437,
+  "hits": 4422,
+  "fouls": 0,
+  "whiffs": 15,
+  "kick_success_rate": 0.9966193373901284,
+  "right_leg_accuracy": 1.0,
+  "clean_hits_with_speed": 4094,
+  "ball_speed_forward_mean": 2.5030438899993896,
+  "ball_speed_forward_std": 1.2371933460235596,
+  "ball_speed_sideways_mean": 0.8494853377342224,
+  "walk_lin_vel_error_mean": 0.18901754318900013,
+  "walk_yaw_rate_error_mean": 0.22672521562573372,
+  "falls": 95,
+  "falls_per_robot_minute": 0.28500000000000003
+}

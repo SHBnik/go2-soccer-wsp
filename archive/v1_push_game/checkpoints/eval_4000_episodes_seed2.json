@@ -1,0 +1,21 @@
+{
+  "task": "Go2-Soccer-Goal-v1",
+  "policy": "v1_iter2000.pt",
+  "seed": 2,
+  "episodes": 4000,
+  "goal_rate": 0.34125,
+  "counts": {
+    "goal_scored": 1365,
+    "own_goal": 7,
+    "ball_out": 1029,
+    "ball_short": 564,
+    "line_crossed": 70,
+    "robot_fell": 216,
+    "robot_out": 6,
+    "time_out": 743
+  },
+  "unfinished": 0,
+  "mean_time_to_goal_s": 11.40945053100586,
+  "mean_episode_time_s": 12.572851181030273,
+  "overrides": []
+}

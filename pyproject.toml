@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "go2-soccer"
+version = "0.1.0"
+description = "Shared Unitree Go2 soccer environment for Isaac Lab 3: push the ball into the goal, with a frozen walking policy under a small decision network."
+requires-python = ">=3.11"
+# Isaac Lab 3.0.0 (isaaclab, isaaclab_tasks, isaaclab_rl, isaaclab_assets) must already be installed
+# in the environment this package is installed into. It is not listed here because it is not on PyPI.
+dependencies = []
+
+# Isaac Lab imports every module listed in this group before it looks up a task id, so
+# `train.py --task Go2-Soccer-Goal-v0` works without any extra flag once the package is installed.
+[project.entry-points."isaaclab.tasks"]
+go2_soccer = "go2_soccer"
+
+[tool.setuptools.packages.find]
+include = ["go2_soccer*"]
+
+[tool.setuptools.package-data]
+go2_soccer = ["assets/*.pt", "mdp/*.pyi"]

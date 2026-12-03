@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 700" width="1100" height="700" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/>
+    </marker>
+  </defs>
+  <rect width="1100" height="700" fill="#ffffff"/>
+
+  <text x="550" y="34" font-size="22" font-weight="600" text-anchor="middle" fill="#222">Kicking experiment: who decides, who kicks</text>
+  <text x="550" y="58" font-size="14" text-anchor="middle" fill="#666">Stage 2 game (Go2-Soccer-Kick-v0). Only the left network is trained in stage 2; the right one is frozen.</text>
+
+  <!-- Decision network -->
+  <rect x="20" y="85" width="320" height="400" rx="10" fill="#e8f0fb" stroke="#3b6db3" stroke-width="2"/>
+  <text x="180" y="112" font-size="17" font-weight="600" text-anchor="middle" fill="#1f3f73">Decision network</text>
+  <text x="180" y="132" font-size="13" text-anchor="middle" fill="#1f3f73">stage 2 · trained · 10 Hz</text>
+  <text x="38" y="162" font-size="13" font-weight="600" fill="#222">30 inputs (robot's heading frame)</text>
+  <text x="38" y="182" font-size="12.5" fill="#333">· ball position, ball velocity (4)</text>
+  <text x="38" y="200" font-size="12.5" fill="#333">· target goal posts (4)</text>
+  <text x="38" y="218" font-size="12.5" fill="#333">· own goal posts (4)</text>
+  <text x="38" y="236" font-size="12.5" fill="#333">· 5 cones, nearest first (10)</text>
+  <text x="38" y="254" font-size="12.5" fill="#333">· distance behind the shooting line (1)</text>
+  <text x="38" y="272" font-size="12.5" fill="#333">· robot velocity, turning rate (3)</text>
+  <text x="38" y="290" font-size="12.5" fill="#333">· previous walking command (3)</text>
+  <text x="38" y="308" font-size="12.5" fill="#c0392b">· kick already used? (1)  (new)</text>
+  <rect x="50" y="328" width="260" height="44" rx="6" fill="#ffffff" stroke="#3b6db3"/>
+  <text x="180" y="355" font-size="14" text-anchor="middle" fill="#1f3f73">30 → 128 → 128 → 4, ReLU</text>
+  <text x="38" y="394" font-size="13" font-weight="600" fill="#222">4 outputs</text>
+  <text x="38" y="413" font-size="12.5" fill="#333">1 forward speed (as in v0/v1)</text>
+  <text x="38" y="430" font-size="12.5" fill="#333">2 sideways speed (as in v0/v1)</text>
+  <text x="38" y="447" font-size="12.5" fill="#333">3 turning rate (as in v0/v1)</text>
+  <text x="38" y="466" font-size="12.5" fill="#c0392b" font-weight="600">4 "kick now" (new)</text>
+
+  <!-- Kick gate -->
+  <rect x="400" y="150" width="300" height="270" rx="10" fill="#f4f4f4" stroke="#777" stroke-width="2"/>
+  <text x="550" y="177" font-size="17" font-weight="600" text-anchor="middle" fill="#333">Kick gate</text>
+  <text x="550" y="197" font-size="13" text-anchor="middle" fill="#555">in the environment, not a network</text>
+  <text x="416" y="226" font-size="12.5" fill="#333">Walking command: clamped to ±1, passed on.</text>
+  <text x="416" y="254" font-size="12.5" fill="#333" font-weight="600">The kick starts when</text>
+  <text x="416" y="272" font-size="12.5" fill="#333">· "kick now" &gt; 0, and</text>
+  <text x="416" y="290" font-size="12.5" fill="#333">· the ball is at the right front leg, and</text>
+  <text x="416" y="308" font-size="12.5" fill="#333">· no kick yet this episode (one per episode).</text>
+  <text x="416" y="336" font-size="12.5" fill="#333" font-weight="600">From then on</text>
+  <text x="416" y="354" font-size="12.5" fill="#333">· walking command = 0 (the robot stands),</text>
+  <text x="416" y="372" font-size="12.5" fill="#333">· kick on for 0.6 s, phase 0 → 1,</text>
+  <text x="416" y="390" font-size="12.5" fill="#333">· ball position given to the walker.</text>
+
+  <!-- Kicking walker -->
+  <rect x="760" y="85" width="320" height="400" rx="10" fill="#e9f6ec" stroke="#2e8b57" stroke-width="2"/>
+  <text x="920" y="112" font-size="17" font-weight="600" text-anchor="middle" fill="#1e5e3a">Kicking walker</text>
+  <text x="920" y="132" font-size="13" text-anchor="middle" fill="#1e5e3a">stage 1 · frozen in stage 2 · 50 Hz</text>
+  <text x="778" y="162" font-size="13" font-weight="600" fill="#222">52 inputs</text>
+  <text x="778" y="182" font-size="12.5" fill="#333">48 walking inputs, as the v0/v1 walker:</text>
+  <text x="778" y="200" font-size="12.5" fill="#333">· body velocity, turning, gravity (9)</text>
+  <text x="778" y="218" font-size="12.5" fill="#333">· velocity command (3)</text>
+  <text x="778" y="236" font-size="12.5" fill="#333">· joint angles, joint speeds (24)</text>
+  <text x="778" y="254" font-size="12.5" fill="#333">· previous joint targets (12)</text>
+  <text x="778" y="276" font-size="12.5" fill="#c0392b">+ 4 kick inputs (new): kick on,</text>
+  <text x="778" y="294" font-size="12.5" fill="#c0392b">  kick phase, ball x, ball y</text>
+  <rect x="790" y="314" width="260" height="44" rx="6" fill="#ffffff" stroke="#2e8b57"/>
+  <text x="920" y="341" font-size="14" text-anchor="middle" fill="#1e5e3a">52 → 128 → 128 → 128 → 12, ELU</text>
+  <text x="778" y="384" font-size="13" font-weight="600" fill="#222">12 outputs</text>
+  <text x="778" y="404" font-size="12.5" fill="#333">joint position targets for the</text>
+  <text x="778" y="422" font-size="12.5" fill="#333">12 motors (kicks with the</text>
+  <text x="778" y="440" font-size="12.5" fill="#333">right front leg when kick is on)</text>
+
+  <!-- Arrows decision -> gate -->
+  <line x1="340" y1="245" x2="398" y2="245" stroke="#444" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="369" y="237" font-size="11.5" text-anchor="middle" fill="#444">1–3</text>
+  <line x1="340" y1="300" x2="398" y2="300" stroke="#c0392b" stroke-width="2.5" marker-end="url(#arrowRed)"/>
+  <text x="369" y="292" font-size="11.5" text-anchor="middle" fill="#c0392b">4</text>
+
+  <!-- Arrows gate -> walker -->
+  <line x1="700" y1="218" x2="758" y2="218" stroke="#444" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="729" y="210" font-size="11.5" text-anchor="middle" fill="#444">command</text>
+  <line x1="700" y1="285" x2="758" y2="285" stroke="#c0392b" stroke-width="2.5" marker-end="url(#arrowRed)"/>
+  <text x="729" y="277" font-size="11.5" text-anchor="middle" fill="#c0392b">kick ×4</text>
+
+  <!-- Robot -->
+  <rect x="790" y="520" width="260" height="56" rx="10" fill="#fff7e6" stroke="#c98a10" stroke-width="2"/>
+  <text x="920" y="545" font-size="16" font-weight="600" text-anchor="middle" fill="#7a5200">Go2 + ball + field</text>
+  <text x="920" y="565" font-size="12.5" text-anchor="middle" fill="#7a5200">physics at 200 Hz</text>
+  <line x1="920" y1="485" x2="920" y2="518" stroke="#444" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Feedback -->
+  <path d="M790,548 L180,548 L180,487" fill="none" stroke="#888" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#arrow)"/>
+  <text x="480" y="540" font-size="12" text-anchor="middle" fill="#666">what the robot senses: ball, cones, goals, own motion</text>
+
+  <!-- Notes -->
+  <rect x="20" y="600" width="1060" height="88" rx="8" fill="#fafafa" stroke="#ddd"/>
+  <text x="36" y="624" font-size="13" fill="#222"><tspan font-weight="600">Stage 1</tspan> (Go2-Kick-Walk-v0): copy the v0/v1 walking policy, widen its first layer by 4 inputs with zero weights (so it starts</text>
+  <text x="36" y="643" font-size="13" fill="#222">out walking exactly as before), and fine-tune it with a scripted coach that switches the kick on with the ball in front. The v0/v1 walking policy file is not changed.</text>
+  <text x="36" y="668" font-size="13" fill="#222"><tspan font-weight="600">Stage 2</tspan> (Go2-Soccer-Kick-v0): freeze the kicking walker and train only the decision network, whose 4th output replaces the coach.</text>
+</svg>
