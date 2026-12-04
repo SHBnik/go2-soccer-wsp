@@ -31,10 +31,10 @@ never sees.
 flowchart LR
   subgraph O["Orchestrator (orchestrator.py)"]
     direction TB
-    S["Setup: start network -> experiment format;<br/>hash protected files; try 0; hidden score 0"]
+    S["Setup: start network to experiment format,<br/>hash protected files, try 0, hidden score 0"]
     C1["Check hashes"]
     AG["Start a fresh agent"]
-    V["Check submitted weights;<br/>export TorchScript"]
+    V["Check submitted weights,<br/>export TorchScript"]
     T["Try: 200 games, seed 0<br/>(sim_try.py)"]
     H["Hidden score: 4,000 games, seed 2<br/>(scripts/evaluate.py)"]
     S --> C1 --> AG --> V --> T --> H -->|"next iteration<br/>(15 in all)"| C1
@@ -58,15 +58,15 @@ sequenceDiagram
   participant F as Run folder
   participant I as Isaac Lab
   O->>O: hash check (game, rewards, walking controller, evaluator, harness)
-  O->>C: system prompt = master prompt; one message = notes + table of all tries
+  O->>C: system prompt = master prompt, one message = notes + table of all tries
   loop at most 40 tool calls
     C->>S: look (weights, statistics, game parameters, games, traces, clip) or edit
-    S->>F: read; or check the edit, then write
+    S->>F: read, or check the edit and then write
     S-->>C: text or image
   end
   C->>S: write_notes, submit_for_try(summary)
   C-->>O: exits (event stream with thinking, tool calls and tokens saved)
-  O->>O: hash check; weights checked (format, shapes, range, finite); TorchScript export
+  O->>O: hash check, weight checks (format, shapes, range, finite), TorchScript export
   O->>I: try k: 200 games on training seed 0 (sim_try.py)
   I-->>F: tries/try_k.json, shown to the agent in iteration k+1
   O->>I: hidden score: 4,000 games on seed 2 (evaluate.py)
