@@ -1,0 +1,40 @@
+{
+  "task": "Go2-Soccer-Kick-v1",
+  "policy": "kick_v1_iter2400.pt",
+  "seed": 0,
+  "episodes": 1000,
+  "goal_rate": 0.694,
+  "counts": {
+    "goal_scored": 694,
+    "own_goal": 2,
+    "goal_pushed": 0,
+    "ball_out": 162,
+    "ball_short": 56,
+    "line_crossed": 6,
+    "robot_in_goal": 0,
+    "stalled": 32,
+    "robot_fell": 48,
+    "robot_out": 0,
+    "time_out": 0
+  },
+  "unfinished": 0,
+  "mean_time_to_goal_s": 8.991065979003906,
+  "mean_episode_time_s": 9.030501365661621,
+  "overrides": [],
+  "kicks": {
+    "kicks": 974,
+    "kicks_per_episode": 0.974,
+    "episodes_with_a_kick": 913,
+    "kicks_by_count": {
+      "0": 87,
+      "1": 854,
+      "2": 57,
+      "3": 2
+    },
+    "kicks_that_hit": 973,
+    "kick_success_rate": 0.9989733059548255,
+    "kicks_that_missed": 1,
+    "goals_per_kick": 0.7125256673511293,
+    "kicked_metres_towards_goal_per_hit": 6.855959540403392
+  }
+}

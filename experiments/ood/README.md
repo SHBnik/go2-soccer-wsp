@@ -50,12 +50,14 @@ weight-space programming so that this case is handled. See `experiments/quantiza
 
 ## The second kick game (added 3 December 2026)
 
-`Go2-Soccer-Kick-v1` (network in `checkpoints/kick_game_v1/`, 31 inputs, 63% goals on its own
-training distribution) is the game the project continues with. Its training ranges are in
+`Go2-Soccer-Kick-v1` is the game the project continues with. **Baseline network:
+`checkpoints/kick_game_v1_long/`** (31 inputs, 71.4% goals on its own training distribution, 4,000
+held-out episodes; added 4 December 2026). The earlier `checkpoints/kick_game_v1/` (63.0%) is the same
+network trained for less time. Its training ranges are in
 `go2_soccer/field_kick_v1.py`: robot, ball and five cones anywhere on the first two thirds of a
 12 m x 8 m field, ball drag 0.2 /s. Natural shifts: the ball or the robot starting in the last third,
 more or bigger cones, a heavier or bouncier ball, a different ball drag, a wider or narrower goal.
 
 ```powershell
-isaaclab.bat -p <repo>\scripts\evaluate.py --task Go2-Soccer-Kick-v1 --policy <repo>\checkpoints\kick_game_v1\policy.pt env.ball_drag=0.4
+isaaclab.bat -p <repo>\scripts\evaluate.py --task Go2-Soccer-Kick-v1 --policy <repo>\checkpoints\kick_game_v1_long\policy.pt env.ball_drag=0.4
 ```

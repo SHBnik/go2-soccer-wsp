@@ -26,8 +26,8 @@ git clone https://github.com/SHBnik/go2-soccer-wsp.git
 cd <IsaacLab>
 # install this package into Isaac Lab's Python environment (editable)
 uv pip install --python <IsaacLab>\.venv\Scripts\python.exe -e <path to go2-soccer-wsp>
-# measure the trained network of the newest game (1,000 episodes, a few minutes)
-isaaclab.bat -p <repo>\scripts\evaluate.py --task Go2-Soccer-Kick-v1 --policy <repo>\checkpoints\kick_game_v1\policy.pt
+# measure the trained network of the newest game, the baseline to use (1,000 episodes, a few minutes)
+isaaclab.bat -p <repo>\scripts\evaluate.py --task Go2-Soccer-Kick-v1 --policy <repo>\checkpoints\kick_game_v1_long\policy.pt
 ```
 
 On Linux use `./isaaclab.sh` for `isaaclab.bat`, `.venv/bin/python` for the Python path, and `/`
@@ -69,7 +69,8 @@ scripts/
 checkpoints/baseline/    the trained v0 decision network
 checkpoints/kick_walk/   the kicking walker (stage 1) and the evaluations it was chosen by
 checkpoints/kick_game/   the stage-2 decision network
-checkpoints/kick_game_v1/  the second kick game's decision network
+checkpoints/kick_game_v1/  the second kick game's decision network (63% goals)
+checkpoints/kick_game_v1_long/  the same network trained longer (71% goals): the baseline to use
 experiments/quantization/  int8 quantization of the decision network
 experiments/ood/           out-of-distribution tests
 media/                   clips, and the kicking experiment's architecture drawing
@@ -505,8 +506,11 @@ still and no kick is on); `robot_fell`; `robot_out`; `time_out` (30 s).
 
 ```powershell
 isaaclab.bat -p scripts\reinforcement_learning\train.py --task Go2-Soccer-Kick-v1
-isaaclab.bat -p <repo>\scripts\evaluate.py --task Go2-Soccer-Kick-v1 --policy <repo>\checkpoints\kick_game_v1\policy.pt
+isaaclab.bat -p <repo>\scripts\evaluate.py --task Go2-Soccer-Kick-v1 --policy <repo>\checkpoints\kick_game_v1_long\policy.pt
 ```
+
+(`kick_game_v1_long` is the network to use; see
+[trained longer](#second-kick-game-trained-longer-the-baseline-to-use).)
 
 `evaluate.py` reports for this game the kicks per episode, the kick success, goals per kick, and how
 far a kick that hit carried the ball towards the goal on average.
@@ -596,6 +600,68 @@ Files in `checkpoints/kick_game_v1/`, as in `checkpoints/kick_game/`:
 
 The `policy` field of the evaluation files names the file that was evaluated on the training PC;
 `kick_v1_iter1900.pt` there is `policy.pt` here.
+
+### Second kick game: trained longer (the baseline to use)
+
+**Use `checkpoints/kick_game_v1_long/` as the baseline** (for the out-of-distribution tests too): the
+same game, the same task id and the same network shape (31 -> 128 -> 128 -> 4, ReLU), trained 1,200
+iterations longer. `checkpoints/kick_game_v1/` stays as it was, for comparison.
+
+Trained on 3 December 2026, resumed from iteration 1,900 (`checkpoints/kick_game_v1/model.pt`) for
+1,400 more iterations, with the entropy bonus lowered from 0.005 to 0.001. Over the last 300 iterations
+of the first run the training goal rate had levelled off at 47 to 48% while the exploration noise
+stayed at 0.66 to 0.68. With 0.001 the noise fell to 0.33 and the training goal rate rose to about 65%.
+The run took 1 hour 57 minutes on the same GPU, shared with evaluations.
+
+```powershell
+isaaclab.bat -p scripts\reinforcement_learning\train.py --task Go2-Soccer-Kick-v1 --checkpoint <first run>\model_1900.pt --max_iterations 1400 agent.algorithm.entropy_coef=0.001
+```
+
+Chosen as before, without exploration noise:
+
+| Iteration | Goals, 1,000 episodes, seed 0 | Goals, 4,000 episodes, seed 1 | Both seeds, 5,000 episodes |
+|---|---|---|---|
+| 1,900 (the 63% network) | 60.9% | 63.3% | 62.8% |
+| 2,400 | 69.4% | | |
+| 2,600 | 70.3% | | |
+| 2,800 | 66.6% | | |
+| 2,900 | 67.1% | | |
+| 3,000 | 73.0% | 71.5% | 71.8% |
+| **3,100** | **74.3%** | **72.3%** | **72.7%** |
+| 3,200 | 71.4% | 71.1% | 71.1% |
+| 3,299 (last) | 72.3% | 71.0% | 71.2% |
+
+Iteration 3,100 on the third seed (4,000 episodes, seed 2, `eval_4000_episodes_seed2.json`), next to
+the 63% network on the same seed:
+
+| Ending | Trained longer (3,100) | First network (1,900) |
+|---|---|---|
+| **Goal (kicked)** | **2,855 (71.4%)** | 2,519 (63.0%) |
+| Ball out | 545 (13.6%) | 735 (18.4%) |
+| Ball short | 213 (5.3%) | 256 (6.4%) |
+| Robot fell | 179 (4.5%) | 192 (4.8%) |
+| Stalled | 165 (4.1%) | 230 (5.8%) |
+| Line crossed | 33 (0.8%) | 64 (1.6%) |
+| Own goal | 5 (0.1%) | 2 (0.05%) |
+| Robot in a goal | 4 (0.1%) | 1 (0.03%) |
+| Robot out | 1 | 1 |
+| Goal pushed in, time out | 0 | 0 |
+
+| Kick measure | Trained longer (3,100) | First network (1,900) |
+|---|---|---|
+| Kicks per episode | 0.96 (none 339, one 3,482, two 159, three 20) | 0.97 |
+| Kicks that hit the ball | 99.7% | 98.7% |
+| Goals per kick | 74.0% | 64.9% |
+| How far a kick that hit carried the ball towards the goal | 7.0 m | 6.8 m |
+| Mean time to a goal | 9.0 s | 9.6 s |
+
+The gain is mostly aim: fewer balls out (18% -> 14%) and fewer stalls. The robot still dribbles up and
+takes one long shot. 70 to 80% was the hope; more of the same training looks unlikely to add much,
+since the rate over seeds 0 and 1 stays between 71 and 73% from iteration 3,000 to the end.
+
+Files in `checkpoints/kick_game_v1_long/`, as in `checkpoints/kick_game_v1/`; `model.pt` is
+iteration 3,100 of the resumed run, and `kick_v1_iter3100.pt` in the evaluation files is `policy.pt`.
+The ONNX file agrees with `policy.pt` to 1e-6.
 
 ## Things to know
 
