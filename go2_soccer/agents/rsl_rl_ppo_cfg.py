@@ -88,6 +88,21 @@ class Go2SoccerKickPPORunnerCfg(Go2SoccerV1PPORunnerCfg):
 
 
 @configclass
+class Go2SoccerKickV1PPORunnerCfg(Go2SoccerV1PPORunnerCfg):
+    """The second kick game: a 31 -> 128 -> 128 -> 4 ReLU network, entropy bonus 0.005 from the start.
+
+    (v1 and the first kick game stalled at 0.002 and had to be resumed with 0.005; see the README.)
+    """
+
+    max_iterations = 2000
+    experiment_name = "go2_soccer_kick_v1"
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.algorithm.entropy_coef = 0.005
+
+
+@configclass
 class Go2KickWalkPPORunnerCfg(UnitreeGo2FlatPPORunnerCfg):
     """Stage 1 of the kicking experiment: fine-tune the walking policy (52 -> 128 -> 128 -> 128 -> 12, ELU).
 

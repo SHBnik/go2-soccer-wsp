@@ -83,6 +83,17 @@ class BallTouchDetector:
 
     def gaps(self, robot: Articulation, ball_pos_w: torch.Tensor) -> torch.Tensor:
         """Surface distance between the ball and each part [m], shape (num_envs, 9). Negative = overlap."""
+        a, b = self.segments(robot)
+        dist = _point_segment_distance(ball_pos_w.unsqueeze(1), a, b)
+        return dist - self.ball_radius - self._radii
+
+    @property
+    def radii(self) -> torch.Tensor:
+        """Capsule radius of each part [m], shape (9,)."""
+        return self._radii
+
+    def segments(self, robot: Articulation) -> tuple[torch.Tensor, torch.Tensor]:
+        """End points of the axis of each part's capsule, world frame, each of shape (num_envs, 9, 3)."""
         pos = robot.data.body_pos_w.torch
         quat = robot.data.body_quat_w.torch
         n = pos.shape[0]
@@ -103,10 +114,7 @@ class BallTouchDetector:
             ends += [calf[:, leg], foot[:, leg]]
         starts.append(base_pos - TRUNK_BACK * forward)
         ends.append(base_pos + TRUNK_FRONT * forward)
-        a = torch.stack(starts, dim=1)
-        b = torch.stack(ends, dim=1)
-        dist = _point_segment_distance(ball_pos_w.unsqueeze(1), a, b)
-        return dist - self.ball_radius - self._radii
+        return torch.stack(starts, dim=1), torch.stack(ends, dim=1)
 
     def touches(self, gaps: torch.Tensor, ball_vel_xy: torch.Tensor, prev_ball_vel_xy: torch.Tensor) -> torch.Tensor:
         """Which parts touch the ball now, shape (num_envs, 9), bool."""

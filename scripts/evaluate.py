@@ -21,7 +21,9 @@ action tensor: ``(N, 14)`` to ``(N, 3)`` for v0, ``(N, 29)`` to ``(N, 3)`` for v
 the task config as an override.
 
 For the kick game it also reports kick success (kicks that hit the ball) and right-leg accuracy
-(first touches of the ball made by the right front leg).
+(first touches of the ball made by the right front leg). For the second kick game (``Go2-Soccer-Kick-v1``,
+``(N, 31)`` to ``(N, 4)``, a few kicks per episode) it reports kicks per episode, kick success, goals per
+kick, and how far kicks carried the ball towards the goal.
 """
 
 import warp as wp
@@ -55,12 +57,15 @@ import go2_soccer  # noqa: E402
 OUTCOME_PRIORITY = [
     "goal_scored",
     "own_goal",
+    "goal_pushed",
     "ball_out",
     "ball_short",
     "kick_short",
     "illegal_touch",
     "kick_missed",
     "line_crossed",
+    "robot_in_goal",
+    "stalled",
     "robot_fell",
     "robot_out",
     "time_out",
@@ -130,6 +135,17 @@ def main() -> None:
              if hasattr(base.action_manager.get_term(n), "ended_kick_used")),
             None,
         )
+        # second kick game: several kicks per episode, counted by the action term
+        multi_term = next(
+            (base.action_manager.get_term(n) for n in base.action_manager.active_terms
+             if hasattr(base.action_manager.get_term(n), "ended_kicks")),
+            None,
+        )
+        if multi_term is not None:
+            n_kicks = torch.zeros(num_envs, dtype=torch.long, device=device)
+            n_hits = torch.zeros(num_envs, dtype=torch.long, device=device)
+            n_misses = torch.zeros(num_envs, dtype=torch.long, device=device)
+            progress = torch.zeros(num_envs, device=device)
         if kick_term is not None:
             kicked = torch.zeros(num_envs, dtype=torch.bool, device=device)
             hit = torch.zeros(num_envs, dtype=torch.bool, device=device)
@@ -145,6 +161,11 @@ def main() -> None:
                 for index, name in enumerate(ordered):
                     fired = base.termination_manager.get_term(name) & ended_now & (outcome < 0)
                     outcome[fired] = index
+                if multi_term is not None:
+                    n_kicks[ended_now] = multi_term.ended_kicks[ended_now]
+                    n_hits[ended_now] = multi_term.ended_hits[ended_now]
+                    n_misses[ended_now] = multi_term.ended_misses[ended_now]
+                    progress[ended_now] = multi_term.ended_kick_progress[ended_now]
                 if kick_term is not None:
                     kicked[ended_now] = kick_term.ended_kick_used[ended_now]
                     hit[ended_now] = kick_term.ended_hit[ended_now]
@@ -186,6 +207,20 @@ def main() -> None:
                 "goals_per_kick": counts["goal_scored"] / num_kicks if num_kicks else None,
             }
 
+        if multi_term is not None:
+            total_kicks, total_hits = int(n_kicks.sum()), int(n_hits.sum())
+            result["kicks"] = {
+                "kicks": total_kicks,
+                "kicks_per_episode": total_kicks / num_envs,
+                "episodes_with_a_kick": int((n_kicks > 0).sum()),
+                "kicks_by_count": {str(k): int((n_kicks == k).sum()) for k in range(int(multi_term.cfg.max_kicks) + 1)},
+                "kicks_that_hit": total_hits,
+                "kick_success_rate": total_hits / total_kicks if total_kicks else None,
+                "kicks_that_missed": int(n_misses.sum()),
+                "goals_per_kick": counts["goal_scored"] / total_kicks if total_kicks else None,
+                "kicked_metres_towards_goal_per_hit": float(progress.sum()) / total_hits if total_hits else None,
+            }
+
         print("\n===== Go2 soccer evaluation =====")
         print(f"policy:   {args_cli.policy}")
         print(f"episodes: {num_envs} (seed {args_cli.seed})")
@@ -204,6 +239,13 @@ def main() -> None:
             if k["right_leg_first_touch_rate"] is not None:
                 print(f"RIGHT-LEG ACCURACY: {100.0 * k['right_leg_first_touch_rate']:.1f} % of first touches")
             print(f"first touch by part: {k['first_touch_by_part']}")
+        if "kicks" in result:
+            k = result["kicks"]
+            print(f"kicks: {k['kicks']} ({k['kicks_per_episode']:.2f} per episode), {k['kicks_that_hit']} hit the ball")
+            if k["kick_success_rate"] is not None:
+                print(f"KICK SUCCESS: {100.0 * k['kick_success_rate']:.1f} % of kicks; goals per kick {k['goals_per_kick']:.3f}")
+                print(f"a kick that hit carried the ball {k['kicked_metres_towards_goal_per_hit']:.2f} m towards the goal on average")
+            print(f"episodes by number of kicks: {k['kicks_by_count']}")
         if args_cli.output:
             os.makedirs(os.path.dirname(os.path.abspath(args_cli.output)), exist_ok=True)
             with open(args_cli.output, "w") as f:

@@ -1,6 +1,20 @@
 __all__ = [
     "WalkCommandActionCfg",
     "WalkKickActionCfg",
+    "MultiKickActionCfg",
+    "kicks_left_fraction",
+    "kicking_flag",
+    "multi_kick_hit_bonus",
+    "multi_kick_miss",
+    "multi_kick_aim_bonus",
+    "multi_kick_clear_shot",
+    "kicked_ball_to_goal",
+    "robot_touches_cone",
+    "goal_by_kick",
+    "goal_not_by_kick",
+    "ball_dead",
+    "robot_in_goal",
+    "robot_stalled",
     "kick_illegal_touch",
     "kick_missed",
     "kick_short",
@@ -41,7 +55,7 @@ __all__ = [
     "kick_ball_velocity",
 ]
 
-from .actions_cfg import WalkCommandActionCfg, WalkKickActionCfg
+from .actions_cfg import MultiKickActionCfg, WalkCommandActionCfg, WalkKickActionCfg
 from .events import reset_soccer_layout
 from .kick_action import (
     approach_kick_spot_before_kick,
@@ -61,6 +75,21 @@ from .kick import (
     kick_foul,
     kick_hit,
     kick_whiff,
+)
+from .multi_kick import (
+    ball_dead,
+    goal_by_kick,
+    goal_not_by_kick,
+    kicked_ball_to_goal,
+    kicking_flag,
+    kicks_left_fraction,
+    multi_kick_aim_bonus,
+    multi_kick_clear_shot,
+    multi_kick_hit_bonus,
+    multi_kick_miss,
+    robot_in_goal,
+    robot_stalled,
+    robot_touches_cone,
 )
 from .observations import (
     ball_pos_b,

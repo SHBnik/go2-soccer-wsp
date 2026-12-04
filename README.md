@@ -8,6 +8,7 @@ A Unitree Go2 pushes a ball into a goal on a small soccer field, in Isaac Lab 3.
 | `Go2-Soccer-Goal-v1` | a harder game: two narrow goals, own goals, cones, a shooting line (archived) | [v1](#v1-the-harder-game-archived) |
 | `Go2-Kick-Walk-v0` | kicking experiment, stage 1: a walking policy that can also kick | [Kicking experiment](#kicking-experiment) |
 | `Go2-Soccer-Kick-v0` | kicking experiment, stage 2: the v1 game played with one kick | [Kicking experiment](#kicking-experiment) |
+| `Go2-Soccer-Kick-v1` | the second kick game: a field twice the size, goal nets, up to 3 kicks, dribbling allowed | [Second kick game](#second-kick-game-go2-soccer-kick-v1) |
 
 Everything up to the Baseline section describes v0; the later sections say what changes.
 
@@ -25,8 +26,8 @@ git clone https://github.com/SHBnik/go2-soccer-wsp.git
 cd <IsaacLab>
 # install this package into Isaac Lab's Python environment (editable)
 uv pip install --python <IsaacLab>\.venv\Scripts\python.exe -e <path to go2-soccer-wsp>
-# measure the trained kick game network (1,000 episodes, a few minutes)
-isaaclab.bat -p <repo>\scripts\evaluate.py --task Go2-Soccer-Kick-v0 --policy <repo>\checkpoints\kick_game\policy.pt
+# measure the trained network of the newest game (1,000 episodes, a few minutes)
+isaaclab.bat -p <repo>\scripts\evaluate.py --task Go2-Soccer-Kick-v1 --policy <repo>\checkpoints\kick_game_v1\policy.pt
 ```
 
 On Linux use `./isaaclab.sh` for `isaaclab.bat`, `.venv/bin/python` for the Python path, and `/`
@@ -50,10 +51,12 @@ go2_soccer/              the shared environment (field, ball, goals, rules, rewa
   soccer_env_v1_cfg.py     v1: what changes from v0
   kick_walk_env_cfg.py     kicking experiment, stage 1 (the kicking walker's training task)
   soccer_kick_env_cfg.py   kicking experiment, stage 2 (the v1 game with one kick)
+  field_kick_v1.py, soccer_kick_v1_env_cfg.py   the second kick game (geometry; scene and rules)
   soccer_env.py            environment classes (ball rolling resistance, walking-policy rate)
   mdp/                     observation, reward, ending, action and reset terms
     kick.py                  stage 1: the kick coach (schedule, ball placement) and ball-touch detection
     kick_action.py           stage 2: the walk-and-kick action, the kick gate, the kick rules
+    multi_kick.py            the second kick game: several kicks, the kicked-ball rule, cones, stalling
   agents/                  PPO settings of every task
   assets/go2_walk_policy.pt       the frozen walking policy (v0, v1)
   assets/go2_kick_walk_policy.pt  the frozen kicking walker (stage 2)
@@ -66,6 +69,7 @@ scripts/
 checkpoints/baseline/    the trained v0 decision network
 checkpoints/kick_walk/   the kicking walker (stage 1) and the evaluations it was chosen by
 checkpoints/kick_game/   the stage-2 decision network
+checkpoints/kick_game_v1/  the second kick game's decision network
 experiments/quantization/  int8 quantization of the decision network
 experiments/ood/           out-of-distribution tests
 media/                   clips, and the kicking experiment's architecture drawing
@@ -442,6 +446,156 @@ Files in `checkpoints/kick_game/`, as in `checkpoints/baseline/`:
 
 The network needs the frozen kicking walker (`go2_soccer/assets/go2_kick_walk_policy.pt`) under it;
 `evaluate.py --task Go2-Soccer-Kick-v0` loads both.
+
+## Second kick game (`Go2-Soccer-Kick-v1`)
+
+Agreed on 3 December 2026 after watching the first kick game, where the robot got stuck on cones and
+inside its own goal. Geometry in `field_kick_v1.py`, scene and rules in `soccer_kick_v1_env_cfg.py`,
+the kick logic in `mdp/multi_kick.py`. The legs are the same frozen kicking walker (stage 1).
+
+| | First kick game (`-Kick-v0`) | Second kick game (`-Kick-v1`) |
+|---|---|---|
+| Field | 6 m x 4 m | 12 m x 8 m |
+| Goals | 0.6 m wide, posts only | 1.2 m wide, with a net (back and sides, 0.5 m deep) |
+| Shooting line | halfway line (x = 0) | start of the third nearest the goal (x = +2), red |
+| Kicks | one; the episode ends after it | up to 3; the robot walks on after each |
+| Moving the ball with the body | a foul, ends the episode | allowed (dribbling); only a kicked ball scores |
+| Robot, ball and cone starts | the robot's half | the first two thirds (x from -5.2 to +1.6) |
+| Episode | 20 s | 30 s |
+| Decision network | 30 -> 128 -> 128 -> 4 | 31 -> 128 -> 128 -> 4, ReLU (21,124 weights) |
+
+**Kicks.** A kick starts when "kick now" > 0, the ball is in the kick zone in front of the right front
+leg (as before), the ball is behind the shooting line, no kick is under way and kicks are left. The
+robot stands for the 0.6 s of the kick, then walks on command again. A kick that does not touch the
+ball is used up (-3).
+
+**The kicked-ball rule.** The ball counts as kicked from the moment a kick hits it until anything else
+of the robot touches it. Only a kicked ball scores (`goal_scored`, +50). A ball pushed or dribbled into
+the goal ends the episode without a goal (`goal_pushed`, -10).
+
+**Inputs (31).** As in the first kick game, for this field (both goals' posts, the five cones nearest
+first, the distance behind the shooting line, all relative to the robot, positions x 0.25), with
+"kick used" replaced by two: the kicks left as a fraction of 3, and whether a kick is under way.
+
+**Rewards.**
+
+| Term | Weight | What it pays |
+|---|---|---|
+| `goal` | +50 | a kicked ball into the goal |
+| `ball_to_goal` | +4 per metre | the ball getting closer to the goal centre, however it moves |
+| `kick_distance` | +6 per metre | the same, once more, while the ball is kicked: the further a kick carries the ball towards the goal, the more it pays |
+| `approach_spot` | +2 per metre | closing on the spot the kicking walker kicks from (paid as the change of distance, so it sums to zero over any round trip) |
+| `kick_hit` | +3 | per kick that hits the ball |
+| `kick_aim` | +2 x cosine | per kick, how well the robot faced the goal from the ball when it started |
+| `kick_clear_shot` | +2 | per kick started with no cone near the straight line from the ball to the goal |
+| `kick_missed` | -3 | per kick that touched nothing |
+| `cone_touch` | -2 per second | while any part of the robot touches a cone |
+| `goal_pushed`, `ball_out`, `ball_short`, `robot_in_goal`, `stalled`, `robot_out` | -10 each | once, at that ending |
+| `line_crossed`, `robot_fell` | -20 each | once, at that ending |
+| `own_goal` | -50 | once |
+| `time` | -0.2 per second | every second without a result |
+| `command_rate` | -0.02 | squared change of the action between decisions |
+
+**Endings.** `goal_scored`, `goal_pushed`, `own_goal`, `ball_out`; `ball_short` when nothing more can
+score (the ball is past the line out of reach and will stop before the goal line, or no kick is left
+and it will stop before the goal line; as before, only the travel along x is predicted);
+`line_crossed` (the robot's base past x = +2); `robot_in_goal` (its base inside either goal);
+`stalled` (the robot has moved less than 0.15 m and turned less than 0.5 rad for 2 s while the ball is
+still and no kick is on); `robot_fell`; `robot_out`; `time_out` (30 s).
+
+```powershell
+isaaclab.bat -p scripts\reinforcement_learning\train.py --task Go2-Soccer-Kick-v1
+isaaclab.bat -p <repo>\scripts\evaluate.py --task Go2-Soccer-Kick-v1 --policy <repo>\checkpoints\kick_game_v1\policy.pt
+```
+
+`evaluate.py` reports for this game the kicks per episode, the kick success, goals per kick, and how
+far a kick that hit carried the ball towards the goal on average.
+
+A hand-written policy that walks to the ball and asks for a kick all the time (no aiming) hit the
+ball with all of its 148 kicks in 256 episodes, which checks the kick gate and the touch detection on
+the new field; it scored once.
+
+### Second kick game: result
+
+Trained on 3 December 2026 on one RTX 4090, 2,048 fields, seed 42, 2,000 iterations in one run with
+the entropy bonus at 0.005 from the start (no stall this time: the exploration noise went from 0.5
+down to 0.25 by iteration 300, then rose again to about 0.68). The whole run took 2 hours 35 minutes; the
+kept iteration was reached after 2 hours 28 minutes. A few short evaluations shared the GPU during it.
+
+```powershell
+isaaclab.bat -p scripts\reinforcement_learning\train.py --task Go2-Soccer-Kick-v1
+```
+
+The training goal rate (with exploration noise) was about 30% at iteration 600, about 40% from
+iteration 800 to 1,400, and between 41% and 55% over the last 500 iterations; it understates the
+network, which kept improving. Checkpoints compared with `evaluate.py`,
+without exploration noise:
+
+| Iteration | Goals, 1,000 episodes, seed 0 | Goals, 4,000 episodes, seed 1 |
+|---|---|---|
+| 600 | 39.8% | |
+| 1,000 | 45.9% | |
+| 1,200 | 51.0% | |
+| 1,400 | 54.9% | |
+| 1,600 | 56.8% | |
+| 1,800 | 60.6% | 60.9% |
+| **1,900** | **60.9%** | **63.3%** |
+| 1,999 (last) | 58.8% | 57.9% |
+
+Iteration 1,900 has the best goal rate over both seeds together (62.8% of 5,000 episodes, against
+60.8% for 1,800 and 58.0% for 1,999) and is the one kept. Its result on a third seed (4,000 episodes,
+seed 2, `eval_4000_episodes_seed2.json`):
+
+| Ending | Episodes | Share |
+|---|---|---|
+| **Goal (kicked)** | **2,519** | **63.0%** |
+| Goal pushed in (no goal) | 0 | 0% |
+| Own goal | 2 | 0.05% |
+| Ball out | 735 | 18.4% |
+| Ball short | 256 | 6.4% |
+| Stalled | 230 | 5.8% |
+| Robot fell | 192 | 4.8% |
+| Line crossed | 64 | 1.6% |
+| Robot in a goal | 1 | 0.03% |
+| Robot out | 1 | 0.03% |
+| Time out | 0 | 0% |
+
+| Kick measure | Result |
+|---|---|
+| Kicks | 3,883 in 4,000 episodes (0.97 per episode) |
+| Episodes by number of kicks | none 408, one 3,324, two 245, three 23 |
+| **Kick success** (kicks that hit the ball) | **98.7%** (3,833; 47 touched nothing, 3 were still under way when the episode ended) |
+| Goals per kick | 64.9% |
+| How far a kick that hit carried the ball towards the goal | 6.8 m on average |
+| Mean time to a goal | 9.6 s |
+
+- The robot dribbles the ball up and takes one long, aimed shot: 83% of episodes have exactly one kick,
+  and a kick carries the ball 6.8 m towards the goal on average. A second or third kick is rare (7%).
+- The failures are mostly shots that miss (ball out, 18%) or stop short (6%). Pushing the ball in never
+  happens, and the robot no longer ends up in a goal (1 episode in 4,000). Stalling, mostly next to the
+  ball or a cone, ends 6% of episodes.
+- This game is not directly comparable with the first kick game (30.6%): the field, the goals and the
+  shooting line all changed, and the robot now has three kicks and may dribble.
+
+`media/kick_game_v1.mp4` is 150 s on one field, uncut, seed 4: 15 episodes, 8 goals (at about 11, 40,
+51, 64, 75, 82, 94 and 105 s; the first is a long shot taken from before the halfway line), 3 balls
+short, 1 ball out, 1 fall, and 2 stalls (at 19 s the robot is pinned against a cone next to its own
+goal, with the ball beside the cone). This stretch is a little worse than average (8 of 15 against 63%).
+
+Files in `checkpoints/kick_game_v1/`, as in `checkpoints/kick_game/`:
+
+| File | What it is |
+|---|---|
+| `policy.pt` | the decision network as TorchScript: `(N, 31)` in, `(N, 4)` out |
+| `policy.onnx`, `policy.onnx.data` | the same network as ONNX: input `obs` `(1, 31)`, output `actions` `(1, 4)`; agrees with `policy.pt` to 2e-6 |
+| `model.pt` | the rsl_rl checkpoint of iteration 1,900 (actor, critic, optimizer) |
+| `train_agent.yaml`, `train_env.yaml` | the training settings |
+| `eval_1000_episodes_seed0.json`, `eval_4000_episodes_seed1.json` | the selection runs of the kept network |
+| `eval_4000_episodes_seed2.json` | the result above |
+| `selection/` | the selection runs of the other checkpoints |
+
+The `policy` field of the evaluation files names the file that was evaluated on the training PC;
+`kick_v1_iter1900.pt` there is `policy.pt` here.
 
 ## Things to know
 

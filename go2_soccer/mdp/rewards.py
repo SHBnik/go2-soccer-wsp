@@ -21,15 +21,20 @@ if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
 
 
-def ball_velocity_to_goal(env: ManagerBasedRLEnv, ball_cfg: SceneEntityCfg = SceneEntityCfg("ball")) -> torch.Tensor:
+def ball_velocity_to_goal(
+    env: ManagerBasedRLEnv,
+    ball_cfg: SceneEntityCfg = SceneEntityCfg("ball"),
+    goal: tuple[float, float] = field.GOAL_CENTER,
+) -> torch.Tensor:
     """Speed of the ball towards the centre of the goal [m/s] (negative when it moves away).
 
     Summed over an episode this is how much closer to the goal the ball got, so it cannot be
-    collected twice by moving the ball back and forth.
+    collected twice by moving the ball back and forth. ``goal`` is the centre of the goal mouth in the
+    field frame (default: v0's and v1's goal).
     """
     ball: RigidObject = env.scene[ball_cfg.name]
     ball_pos = ball.data.root_pos_w.torch[:, :2] - env.scene.env_origins[:, :2]
-    goal = torch.tensor(field.GOAL_CENTER, device=env.device)
+    goal = torch.tensor(goal, device=env.device)
     to_goal = goal - ball_pos
     to_goal = to_goal / to_goal.norm(dim=-1, keepdim=True).clamp_min(1e-6)
     return (ball.data.root_lin_vel_w.torch[:, :2] * to_goal).sum(dim=-1)

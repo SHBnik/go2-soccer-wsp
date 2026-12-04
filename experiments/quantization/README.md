@@ -52,3 +52,9 @@ The frozen low-level networks (the walking policy and the kicking walker) stay i
 If a situation turns out to be out of distribution for the network, use weight-space programming to
 extend the network so that this specific situation is handled, instead of retraining. This connects
 this experiment to the out-of-distribution one in `experiments/ood/`.
+
+## The second kick game (added 3 December 2026)
+
+`checkpoints/kick_game_v1/` (31 -> 128 -> 128 -> 4, ReLU, 63% goals in float) is the network of the
+game the project continues with. Evaluate a quantized version with `--task Go2-Soccer-Kick-v1`; the
+script also reports kicks per episode, kick success and goals per kick.

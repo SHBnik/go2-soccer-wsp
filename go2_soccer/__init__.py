@@ -77,3 +77,17 @@ gym.register(
         "default_agent": "rsl_rl",
     },
 )
+
+TASK_ID_KICK_V1 = "Go2-Soccer-Kick-v1"
+"""Second kick game: 12 m x 8 m field with goal nets, shooting line at x = +2, up to 3 kicks, dribbling allowed."""
+
+gym.register(
+    id=TASK_ID_KICK_V1,
+    entry_point=f"{__name__}.soccer_env:Go2SoccerEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.soccer_kick_v1_env_cfg:Go2SoccerKickV1EnvCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:Go2SoccerKickV1PPORunnerCfg",
+        "default_agent": "rsl_rl",
+    },
+)

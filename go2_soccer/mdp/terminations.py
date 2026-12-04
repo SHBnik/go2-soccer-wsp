@@ -61,11 +61,16 @@ def ball_out_of_play(
     goal_half_width: float,
     height: float = field.GOAL_HEIGHT,
     ball_cfg: SceneEntityCfg = SceneEntityCfg("ball"),
+    half_length: float = field.HALF_LENGTH,
+    half_width: float = field.HALF_WIDTH,
 ) -> torch.Tensor:
-    """True once the centre of the ball has left the field other than through one of the two goals."""
+    """True once the centre of the ball has left the field other than through one of the two goals.
+
+    ``half_length`` and ``half_width`` are the field's (default: v0's and v1's 6 m x 4 m).
+    """
     pos = _pos_in_field_frame(env, ball_cfg)
-    outside = (pos[:, 0].abs() > field.HALF_LENGTH) | (pos[:, 1].abs() > field.HALF_WIDTH)
-    through_a_goal = (pos[:, 0].abs() > field.HALF_LENGTH) & (pos[:, 1].abs() < goal_half_width) & (pos[:, 2] < height)
+    outside = (pos[:, 0].abs() > half_length) | (pos[:, 1].abs() > half_width)
+    through_a_goal = (pos[:, 0].abs() > half_length) & (pos[:, 1].abs() < goal_half_width) & (pos[:, 2] < height)
     return outside & ~through_a_goal
 
 
@@ -98,12 +103,17 @@ def ball_short(
 
 
 def robot_out_of_bounds(
-    env: ManagerBasedRLEnv, margin: float = 1.0, robot_cfg: SceneEntityCfg = SceneEntityCfg("robot")
+    env: ManagerBasedRLEnv,
+    margin: float = 1.0,
+    robot_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+    half_length: float = field.HALF_LENGTH,
+    half_width: float = field.HALF_WIDTH,
 ) -> torch.Tensor:
     """True once the robot is more than ``margin`` [m] outside the field.
 
     The robot may step over the lines (it has to, to get behind a ball near a line), but not wander off.
+    ``half_length`` and ``half_width`` are the field's (default: v0's and v1's 6 m x 4 m).
     """
     robot: Articulation = env.scene[robot_cfg.name]
     pos = robot.data.root_pos_w.torch - env.scene.env_origins
-    return (pos[:, 0].abs() > field.HALF_LENGTH + margin) | (pos[:, 1].abs() > field.HALF_WIDTH + margin)
+    return (pos[:, 0].abs() > half_length + margin) | (pos[:, 1].abs() > half_width + margin)

@@ -61,3 +61,28 @@ class WalkKickActionCfg(WalkCommandActionCfg):
     there, but only 79% of balls placed up to 3 cm outside it.)"""
     kick_time: float = 0.6
     """How long the kick input stays on [s]; must match the kicking walker's training (stage 1)."""
+
+
+@configclass
+class MultiKickActionCfg(WalkKickActionCfg):
+    """Walking command plus up to ``max_kicks`` kicks per episode (the second kick game).
+
+    See :class:`go2_soccer.mdp.multi_kick.MultiKickAction`.
+    """
+
+    class_type: type | str = "go2_soccer.mdp.multi_kick:MultiKickAction"
+
+    max_kicks: int = 3
+    """Kicks allowed per episode."""
+    line_x: float = MISSING
+    """Shooting line (field frame, x) [m]: a kick starts only with the ball behind it."""
+    goal_center: tuple[float, float] = MISSING
+    """Centre of the goal mouth the robot attacks (field frame) [m]."""
+    cone_names: tuple[str, ...] = ()
+    """Scene names of the cones (for cone contact and for the clear-shot check)."""
+    cone_radius: float = 0.10
+    """Radius of a cone's collider [m]."""
+    cone_touch_tolerance: float = 0.02
+    """A robot part closer than this to a cone's surface [m] counts as touching it."""
+    clear_margin: float = 0.05
+    """A cone closer than its radius plus the ball's plus this [m] to the ball-to-goal line blocks the shot."""
