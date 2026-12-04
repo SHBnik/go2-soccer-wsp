@@ -1,0 +1,9 @@
+{
+  "name": "A_int4_recovery",
+  "start_policy": "checkpoints/kick_game_v1_long/policy.pt",
+  "format": "int4",
+  "has_reference": true,
+  "reference_note": "Default kept (no answer yet, 4 December 2026): the agent may read the original float32 weights as 'fp32_reference', read-only.",
+  "reference_formats": ["int8"],
+  "task_text": "The network was trained with PPO in float32 and scored 71.4% goals on held-out layouts. It was then quantized to 4 bits by plain rounding: in each row, scale = (largest |weight| of the row) / 7, rounded to float16, and code = round(weight / scale), clipped to [-8, 7]. That cost most of its skill (see try 0). Recover as much of the goal rate as you can while the network stays 4-bit. You may change the codes (whole numbers in [-8, 7]), the per-row scales (positive float16 numbers) and the biases (float32). The float32 network from before quantization can be read as source 'fp32_reference' for comparison; the weights you submit must stay in the 4-bit format."
+}

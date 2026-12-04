@@ -1,0 +1,7 @@
+{
+  "name": "B_fp32_from_63",
+  "start_policy": "checkpoints/kick_game_v1/policy.pt",
+  "format": "fp32",
+  "has_reference": false,
+  "task_text": "The network is a PPO checkpoint (after 1,900 training iterations) that scores about 63% goals on held-out layouts, in float32. Raise its goal rate as far as you can by editing its float32 weights and biases directly."
+}

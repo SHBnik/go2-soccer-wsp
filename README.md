@@ -164,12 +164,14 @@ What the agent can and cannot do is enforced by the harness, never left to the a
 ### Budget and scoring
 
 - **Per experiment run: 15 tries**, one per iteration, so 15 iterations. A try is 200 games on training
-  seed 0: the same 200 start layouts every time, so tries are comparable. Try 0, the start network, is
-  played by the harness and does not count. With 200 games a goal rate is known to about +/-3.5 points.
+  seed 0: the same 200 start layouts every time. Try 0, the start network, is played by the harness and
+  does not count. With 200 games a goal rate is known to about +/-3.5 points. The simulation is not
+  exactly repeatable, so the same layouts do not remove that noise: in experiment B one network, tried
+  five times, scored between 58.5% and 68.5%.
 - **Hidden score after every iteration:** 4,000 games on seed 2, with `scripts/evaluate.py` unchanged,
   the same measurement as every network in this repository (so 71.4% and 63.0% are on the same scale).
   The agent is told that such a test exists, never its results. With 4,000 games a goal rate is known to
-  about +/-0.7 points, and repeated runs of the same network differ by up to about 0.5 points.
+  about +/-0.7 points; in experiment B five runs of one network ranged from 62.4% to 63.9%.
 - **The network that counts** at the end is chosen without the hidden score: the try with the best goal
   rate on the training seed (and the last try is reported too). The hidden score of every iteration is
   reported as a curve.
@@ -216,11 +218,72 @@ the codes, as in the earlier quantization measurements.
 ```powershell
 # once: log the Claude CLI in with the subscription
 claude auth login --claudeai
+# where Isaac Lab is (the launcher defaults to its isaaclab.bat; WSP_LAUNCHER, WSP_PYTHON, WSP_FFMPEG override)
+$env:ISAACLAB_DIR = "<IsaacLab>"
 # a run (resumes if the folder exists)
 <IsaacLab>\.venv\Scripts\python.exe wsp\harness\orchestrator.py --experiment wsp\experiments\a_int4_recovery.json --run_dir <runs>\A
 ```
 
-The paths to Isaac Lab, its launcher and ffmpeg are the defaults at the top of `orchestrator.py`.
+The agent works in an empty folder, `WSP_AGENT_CWD` (default `~\wsp_agent_cwd`); the orchestrator refuses
+to start if it is not empty or if a `CLAUDE.md` lies in it or above it.
+
+### Results (4 December 2026)
+
+Both experiments ran as described above: Claude Opus at medium effort, 15 iterations each, on the
+subscription. The run folders stay on the PC; the code in `wsp/` and this section are published.
+
+**A: the 4-bit network recovered from 2.3% to 20.0%.** About a quarter of the loss came back; int8 of
+the same network scores 60.3% and float32 71.4% (all on the 4,000 hidden games).
+
+| Iteration | What the agent changed | Try (200) | Hidden (4,000) |
+|---|---|---|---|
+| 0 | start: plain 4-bit rounding | 1.5% | 2.3% |
+| 1-6 | finer output scales, bias corrections for rounding error, an exact x2 / x0.5 rescale of 17 hidden units, pairwise rounding of the goal-post codes | 0-3% | 0.5-3.0% |
+| 7 | re-chose the 8 goal-post codes of all 128 first-layer rows together: the 8 post inputs depend on only 4 quantities (robot position x, y and the cosine and sine of its heading), so only 4 combinations of each row's 8 weights matter, and the other 4 directions serve as a fine adjustment | 11.5% | 14.9% |
+| 8-9 | turning bias (dropped); forward bias +0.08 to stop stalling just outside the kick zone | 9.5-10% | 13.4-14.8% |
+| 10-11 | most misses went left: biases shifted so the goal looks 0.4 m, then 0.6 m, further right | 20.5% | 18.9%, 19.8% |
+| 12-13 | turning gain x1.15, forward bias +0.06 (both dropped) | 16-17.5% | 18.6-19.3% |
+| 14-15 | the try-11 network submitted again, unchanged (the final network) | 20.5%, 20.0% | 19.8%, 20.0% |
+
+| | Hidden goals | Kicks per game | Kicks that hit | Goals per kick | Balls out |
+|---|---|---|---|---|---|
+| float32 | 71.4% | 0.97 | 99.7% | 74.0% | 13.6% |
+| int8 | 60.3% | 0.97 | 99.7% | 62.5% | 21.3% |
+| int4, start | 2.3% | 0.30 | 91.2% | 7.7% | 53.6% |
+| int4, after WSP | 20.0% | 0.76 | 97.8% | 26.4% | 50.0% |
+
+1,222 of the 21,384 stored numbers changed (codes, scales and biases); the file stays 11,992 bytes. The
+run took 1 h 9 min, 35 min of it agent time; 128 tool calls, 2 clips; 241K output tokens, 188K of them
+thinking ($8.60 at API prices). The agent read the float32 weights in iterations 1 to 8, and the
+iteration-7 re-coding depends on them.
+
+**B: no measurable gain on the 63% network.** The final network is the start with the goal made to look
+0.1 m further right (128 first-layer biases changed). Pooled over its five hidden runs it scores 62.9%,
+against 62.3% for the start network over two: within noise.
+
+| Measure | WSP (B) | PPO (resumed training) |
+|---|---|---|
+| Hidden goal rate, start -> end | 62.3% -> 62.9% | 63.0% -> 71.4% |
+| Wall-clock time | 38 min, 15 iterations | 1 h 41 min, 1,200 iterations |
+| Local GPU time | 8.6 min of tries (plus 20.5 min of hidden tests, which only score) | 1 h 41 min |
+| Games simulated | 3,200 in tries (plus 64,000 hidden-test games) | about 851,000 |
+| Decisions simulated | about 296,000 | 78.7 million |
+| Model tokens | 55K output (30K thinking), 1.23M input (86% cached), $2.65 at API prices | none |
+| Numbers changed in the kept network | 128 of 21,124 | 20,177 of 21,124 |
+| Goals per kick | 63.9% -> 64.9% | 64.9% -> 74.0% |
+| Balls out | 19.3% -> 18.5% | 18.4% -> 13.6% |
+
+The agent tried walking-output gains, kick-bias changes and aim shifts; all landed within noise on the
+200-game try. In iteration 8 it rewired two little-used neurons into a detector that blocks kicks from
+more than 3.5 m behind the shooting line, since the long shots were the ones going wide. The detector
+worked as built (82% of the try's kicks scored), but the robot then stood at the ball instead of
+dribbling closer, and the hidden rate fell to 28%; it softened the block, then dropped it. From
+iteration 11 it spent its tries measuring the same two networks again to separate them from noise.
+
+**What the two runs suggest.** Where the damage is large and has structure (A), reasoning about what
+the inputs mean found a fix that plain rounding misses and that is exact by construction. Where the
+network is already near what its training reached (B), the gains on offer are a point or two, below
+what a 200-game try can show, so the agent could not tell its edits apart and settled on re-measuring.
 
 ## Quick start
 
