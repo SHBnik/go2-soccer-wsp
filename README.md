@@ -16,6 +16,212 @@ The project is a testbed for weight-space programming: the small decision networ
 object of study. `experiments/quantization/` quantizes it to int8, and `experiments/ood/` tests it
 out of distribution.
 
+## WSP harness (branch `wsp-harness`)
+
+Weight-space programming (WSP) here means: an LLM agent improves the decision network of the second
+kick game (`Go2-Soccer-Kick-v1`, 31 -> 128 -> 128 -> 4, ReLU, 21,124 parameters) by reading and editing
+its weights, guided only by its own reasoning. It cannot run code, train, or optimise numerically. It
+looks at the weights and the game, changes numbers, and gets the result of a try. The harness runs the
+loop, gives the agent its only tools, enforces the rules, and measures every step on games the agent
+never sees.
+
+### Overview
+
+```mermaid
+flowchart LR
+  subgraph O["Orchestrator (orchestrator.py)"]
+    direction TB
+    S["Setup: start network -> experiment format;<br/>hash protected files; try 0; hidden score 0"]
+    C1["Check hashes"]
+    AG["Start a fresh agent"]
+    V["Check submitted weights;<br/>export TorchScript"]
+    T["Try: 200 games, seed 0<br/>(sim_try.py)"]
+    H["Hidden score: 4,000 games, seed 2<br/>(scripts/evaluate.py)"]
+    S --> C1 --> AG --> V --> T --> H -->|"next iteration<br/>(15 in all)"| C1
+  end
+  subgraph A["Agent session: claude -p (Opus 5.5, effort medium), no built-in tools"]
+    R["Reasoning"] -->|"MCP over stdio"| M["mcp_server.py:<br/>12 harness tools"]
+  end
+  AG --> A
+  M <--> F[("Run folder:<br/>current weights, tries,<br/>notes, clips")]
+  T --> F
+  H --> X[("hidden/<br/>no tool reads it")]
+```
+
+One iteration, and what the agent's context holds:
+
+```mermaid
+sequenceDiagram
+  participant O as Orchestrator
+  participant C as Claude CLI (fresh, headless)
+  participant S as MCP server (harness tools)
+  participant F as Run folder
+  participant I as Isaac Lab
+  O->>O: hash check (game, rewards, walking controller, evaluator, harness)
+  O->>C: system prompt = master prompt; one message = notes + table of all tries
+  loop at most 40 tool calls
+    C->>S: look (weights, statistics, game parameters, games, traces, clip) or edit
+    S->>F: read; or check the edit, then write
+    S-->>C: text or image
+  end
+  C->>S: write_notes, submit_for_try(summary)
+  C-->>O: exits (event stream with thinking, tool calls and tokens saved)
+  O->>O: hash check; weights checked (format, shapes, range, finite); TorchScript export
+  O->>I: try k: 200 games on training seed 0 (sim_try.py)
+  I-->>F: tries/try_k.json, shown to the agent in iteration k+1
+  O->>I: hidden score: 4,000 games on seed 2 (evaluate.py)
+  I-->>O: hidden/hidden_k.json, never shown to the agent
+```
+
+### Components (`wsp/`)
+
+The code is written and tested on the training PC; it is added to this branch with the first results.
+
+| File | Role |
+|---|---|
+| `harness/orchestrator.py` | The loop: setup, one fresh agent call per iteration, weight checks, export, try, hidden score, logs. Resumes a run from its folder. |
+| `harness/agent_cli.py` | Starts one headless Claude Code agent (`claude -p`) on the user's own subscription with only the harness's tools; records the full event stream. |
+| `harness/mcp_server.py` | The agent's only tools (MCP over stdio, started by the CLI for each iteration). Logs every call. |
+| `harness/mcp_stdio.py` | A minimal MCP server (JSON-RPC over stdio, standard library only). |
+| `harness/weights.py` | The weight formats (fp32, int8, int4), conversion from a TorchScript network, checked edits, export back to TorchScript. |
+| `harness/sim_try.py` | One try in Isaac Lab: the same game and counting as `scripts/evaluate.py`, plus per-game details and traces of the network's inputs and outputs. |
+| `harness/env_info.py` | The game's parameters as numbers, served one section at a time. |
+| `harness/master_prompt.md` | The agent's system prompt: the game, the goal, the exact architecture and input layout, the rules, the budget. |
+| `experiments/a_int4_recovery.json`, `b_fp32_from_63.json` | The two experiments: start network, format, task text. |
+
+### The agent call
+
+Each iteration is a new process, with no memory of earlier ones:
+
+```
+claude -p --model opus --effort medium --output-format stream-json --verbose
+       --system-prompt <master prompt> --tools "" --disallowedTools <every built-in tool>
+       --strict-mcp-config --mcp-config <run>/agent_mcp.json --allowedTools mcp__wsp__<12 tools>
+       --permission-mode dontAsk --setting-sources "" --disable-slash-commands --no-session-persistence
+```
+
+- **No API key.** The CLI uses the Claude subscription it is logged in with (`claude auth login`).
+  Token counts (and the API-price equivalent the CLI computes) are logged, but nothing is billed per call.
+- **Context.** The system prompt is the master prompt, with the experiment's task text and format filled
+  in. The only message holds the agent's notes file (at most 8,000 characters, written by itself in
+  earlier iterations) and a table of every try so far: goals, endings, kicks, and its own one-line
+  summary of each. Nothing else: no CLAUDE.md, memory, skills, plugins, hooks, user or project
+  settings, no previous conversation, no results of the other experiment.
+- **Environment.** The process gets a minimal set of environment variables (paths, temp folders), so
+  nothing of the Claude Code session that started the run carries over. Its working folder is an empty
+  folder outside the repository.
+- **Ending.** The agent ends an iteration by calling `submit_for_try` and stopping. If it stops without
+  submitting, the weights as it left them are tried. If the call fails (usage limit, network), the
+  weights and notes are put back as they were and the iteration is retried after a wait.
+
+### Tools
+
+Sources for reading: `current`, `start`, `try:K` (the weights of try K), and in experiment A
+`fp32_reference` (the float32 network before quantization, read-only).
+
+| Tool | Inputs | Output | Limits |
+|---|---|---|---|
+| `get_network` | none | format, shapes, per-layer min/max/RMS, codes at the limits, numbers changed since the start, tries and tool calls left | |
+| `read_weights` | layer, target (`weight`/`bias`, or `code`/`scale`/`bias`/decoded `weight`), rows, cols, source | the numbers, row by row | 2,048 numbers per call |
+| `weight_stats` | layer, target, by rows or cols, selection, source | min, max, mean, mean abs, RMS per row or column; codes at the limits | 128 lines per call |
+| `compare_weights` | two sources, top N | numbers that differ per layer and target; the largest differences | 40 listed |
+| `edit_weights` | list of edits {layer, target, op `set`/`add`/`scale`, rows, cols, value (one number or an array of the selection's shape)}, reason | what changed | 64 edits per call, all applied or none |
+| `revert_weights` | `start` or `try:K` | confirmation | |
+| `get_env_info` | section: network, observations, actions, field, start_layout, endings, rewards, timing | the parameters as numbers (JSON) | one section per call |
+| `get_try_games` | try, ending filter, offset, limit | one line per game: ending, time, kicks (made/hit/missed), metres kicked towards the goal, start positions of robot (and heading) and ball, last positions; cones on request | 40 games per call |
+| `get_game_trace` | try, game 0-7, time window | the network's 31 inputs and 4 outputs every 0.5 s | |
+| `get_clip` | try, layout 0-9 | an image of 12 frames over 30 s of play, and when and how each game in it ended | 1 new render per iteration (about 2 minutes each); rendered clips stay available |
+| `write_notes` | text, replace or append | | 8,000 characters |
+| `submit_for_try` | summary | | ends the iteration; edits refused afterwards |
+
+Every call counts towards the iteration's 40 tool calls; past that, only `write_notes` and
+`submit_for_try` still work.
+
+### Regulation layer
+
+What the agent can and cannot do is enforced by the harness, never left to the agent:
+
+1. **Only the harness's tools exist.** Built-in tools are removed (`--tools ""`), denied by name as
+   well, and the only MCP server is the harness's (`--strict-mcp-config`). The orchestrator reads the
+   session's start event and aborts the run if it lists any tool that is not one of the 12. The tools
+   cannot run code, open files, start games, or reach the network.
+2. **Edits are checked.** Shapes, finite values, |weight| and |bias| at most 50. For int8 and int4,
+   codes must stay whole numbers in range ([-127, 127] or [-8, 7]); an edit that would leave the grid is
+   refused, not rounded or clipped. Scales must stay positive float16 numbers. All edits of a call
+   pass, or none is applied.
+3. **The network's shape is fixed.** No tool adds or removes layers or neurons.
+4. **The game cannot be touched.** The files that define the game, its rules and rewards
+   (`go2_soccer/**/*.py`), the frozen walking-and-kicking controller (`go2_soccer/assets/*.pt`), the
+   evaluation (`scripts/evaluate.py`, `scripts/record_clip.py`) and the harness itself are hashed
+   (SHA-256) at setup and checked before every agent call and before every try. Any difference stops
+   the run.
+5. **The harness runs the games.** The agent only submits; the orchestrator checks the weights,
+   exports them, and plays the try. The try count, the tool-call count and the clip renders are
+   counted by the harness.
+6. **The hidden score stays hidden.** Its results are written to a folder no tool reads, and none of
+   its numbers appear in any prompt.
+
+### Budget and scoring
+
+- **Per experiment run: 15 tries**, one per iteration, so 15 iterations. A try is 200 games on training
+  seed 0: the same 200 start layouts every time, so tries are comparable. Try 0, the start network, is
+  played by the harness and does not count. With 200 games a goal rate is known to about +/-3.5 points.
+- **Hidden score after every iteration:** 4,000 games on seed 2, with `scripts/evaluate.py` unchanged,
+  the same measurement as every network in this repository (so 71.4% and 63.0% are on the same scale).
+  The agent is told that such a test exists, never its results. With 4,000 games a goal rate is known to
+  about +/-0.7 points, and repeated runs of the same network differ by up to about 0.5 points.
+- **The network that counts** at the end is chosen without the hidden score: the try with the best goal
+  rate on the training seed (and the last try is reported too). The hidden score of every iteration is
+  reported as a curve.
+
+### Weight formats
+
+| Format | Stored | Size (this network) | Editable |
+|---|---|---|---|
+| fp32 | float32 weights and biases | 84,496 B | `weight`, `bias` |
+| int8 | weight = scale[row] x code, codes in [-127, 127], one float16 scale per output row, float32 biases | 22,424 B | `code`, `scale`, `bias` |
+| int4 | the same with codes in [-8, 7]: one scale per row is a group of 31 weights in the first layer and 128 in the other two | 11,992 B | `code`, `scale`, `bias` |
+
+Quantization is plain PyTorch-style symmetric round-to-nearest per row: scale = max |w| / 127 (or 7),
+code = round(w / scale). For the simulator the network runs in float32 with the weights decoded from
+the codes, as in the earlier quantization measurements.
+
+### Experiments
+
+- **A: recover a 4-bit network.** The 71.4% network (`checkpoints/kick_game_v1_long/`) quantized to
+  int4 as above. Its hidden score is measured first (with int8 of the same network as a reference).
+  The agent edits the codes, scales and biases to recover the goal rate while the network stays 4-bit.
+  It may read the float32 network for comparison.
+- **B: improve a float network.** The 63% network (`checkpoints/kick_game_v1/`, PPO iteration 1,900) in
+  float32. Compared with the PPO run that took it to 71.4% (about 1,200 more iterations, about 1 h 40 min):
+  goal rate per iteration and over time, wall-clock time, GPU time, games simulated, tokens in and out,
+  numbers changed, kick accuracy, and the mix of endings.
+
+### Logs (per run folder)
+
+| Path | What |
+|---|---|
+| `config.json`, `integrity.json`, `master_prompt.txt`, `agent_mcp.json` | the run's settings, the hashes, the exact system prompt, the MCP config |
+| `prompts/iter_KK.txt` | the exact message of each iteration |
+| `agent_streams/iter_KK.jsonl` | the agent's full event stream: thinking, text, tool calls and results, token usage |
+| `agent_log/iter_KK_tools.jsonl` | every tool call as the server saw it: arguments, result, refusals |
+| `notes.md`, `summaries.json` | the agent's notes and its summary of each try |
+| `weights/try_KK.npz`, `policies/try_KK.pt` | the weights of every try, and the TorchScript that was played |
+| `tries/try_KK.json` | the try: endings, kicks, every game, traces |
+| `hidden/hidden_KK.json` | the hidden score of every iteration |
+| `run_log.jsonl`, `orchestrator.log` | per iteration: times, tokens, tool calls, numbers changed, both goal rates |
+
+### Running it
+
+```powershell
+# once: log the Claude CLI in with the subscription
+claude auth login --claudeai
+# a run (resumes if the folder exists)
+<IsaacLab>\.venv\Scripts\python.exe wsp\harness\orchestrator.py --experiment wsp\experiments\a_int4_recovery.json --run_dir <runs>\A
+```
+
+The paths to Isaac Lab, its launcher and ffmpeg are the defaults at the top of `orchestrator.py`.
+
 ## Quick start
 
 You need a Linux or Windows PC with an NVIDIA RTX GPU, and Isaac Lab 3.0.0 (with Isaac Sim 6.2)
@@ -73,6 +279,7 @@ checkpoints/kick_game_v1/  the second kick game's decision network (63% goals)
 checkpoints/kick_game_v1_long/  the same network trained longer (71% goals): the baseline to use
 experiments/quantization/  int8 quantization of the decision network
 experiments/ood/           out-of-distribution tests
+wsp/                     the WSP harness and its experiments (branch wsp-harness)
 media/                   clips, and the kicking experiment's architecture drawing
 archive/v1_push_game/    the v1 game played by pushing: write-up, network and clip
 ```
